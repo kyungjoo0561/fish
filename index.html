@@ -370,4 +370,180 @@
           resetForm();
         }
       } else {
-        const ok =
+        const ok = await postAction({
+          action: "create",
+          date: dateVal,
+          member: memberVal,
+          location: locVal,
+          target: targetVal,
+          status: "입금대기"
+        });
+        if (ok) {
+          selectedDateStr = dateVal;
+          document.getElementById("fMember").value = "";
+          document.getElementById("fTarget").value = "";
+        }
+      }
+    }
+
+    function startEdit(id) {
+      if (!adminPin) return;
+      const item = reservations.find(r => r.id === id);
+      if (!item) return;
+
+      document.getElementById("editId").value = item.id;
+      document.getElementById("fDate").value = item.date;
+      document.getElementById("fMember").value = item.member;
+      document.getElementById("fLocation").value = item.location;
+      document.getElementById("fTarget").value = item.target;
+      document.getElementById("fStatus").value = item.status || "예약완료";
+
+      document.getElementById("formHeading").textContent = "✏️ [관리자] 예약 수정";
+      document.getElementById("submitBtn").textContent = "수정 저장";
+      document.getElementById("cancelBtn").style.display = "inline-block";
+    }
+
+    function resetForm() {
+      document.getElementById("editId").value = "";
+      document.getElementById("fDate").value = selectedDateStr;
+      document.getElementById("fMember").value = "";
+      document.getElementById("fLocation").value = "";
+      document.getElementById("fTarget").value = "";
+      document.getElementById("fStatus").value = "예약완료";
+      document.getElementById("formHeading").textContent = "➕ 출조 예약 신청";
+      document.getElementById("submitBtn").textContent = "예약 등록";
+      document.getElementById("cancelBtn").style.display = "none";
+    }
+
+    async function deleteItem(id) {
+      if (!adminPin) {
+        alert("예약 삭제는 관리자만 가능합니다.");
+        return;
+      }
+      if (!confirm("해당 예약을 삭제하시겠습니까?")) return;
+      await postAction({ action: "delete", id: id, adminPin: adminPin });
+    }
+
+    function selectDay(dateStr) {
+      selectedDateStr = dateStr;
+      if (!document.getElementById("editId").value) {
+        document.getElementById("fDate").value = dateStr;
+      }
+      renderAll();
+    }
+
+    function renderAll() {
+      renderCalendar();
+      renderDayList();
+    }
+
+    function renderCalendar() {
+      const y = viewDate.getFullYear();
+      const m = viewDate.getMonth();
+      document.getElementById("calTitle").textContent = `${y}년 ${m + 1}월`;
+
+      const firstDow = new Date(y, m, 1).getDay();
+      const lastDay = new Date(y, m + 1, 0).getDate();
+      const todayStr = toDateStr(new Date());
+
+      const grid = document.getElementById("calDays");
+      grid.innerHTML = "";
+
+      for (let i = 0; i < firstDow; i++) {
+        const empty = document.createElement("div");
+        empty.className = "day-box empty";
+        grid.appendChild(empty);
+      }
+
+      for (let d = 1; d <= lastDay; d++) {
+        const ds = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        const dayItems = reservations.filter(r => r.date === ds);
+        const activeItems = dayItems.filter(r => r.status !== "취소");
+
+        const box = document.createElement("div");
+        box.className = "day-box" +
+          (ds === todayStr ? " today" : "") +
+          (ds === selectedDateStr ? " selected" : "");
+        box.onclick = () => selectDay(ds);
+
+        const top = document.createElement("div");
+        top.className = "day-top";
+        top.innerHTML = `<span class="day-num">${d}</span>` +
+          (activeItems.length > 0 ? `<span class="day-count">${activeItems.length}명/건</span>` : "");
+        box.appendChild(top);
+
+        dayItems.slice(0, 3).forEach(item => {
+          const chip = document.createElement("div");
+          chip.className = `chip ${statusClass(item.status)}`;
+          chip.textContent = `${item.member} · ${item.location}`;
+          chip.title = `${item.member} (${item.location}, ${item.status})`;
+          box.appendChild(chip);
+        });
+
+        if (dayItems.length > 3) {
+          const more = document.createElement("div");
+          more.style.fontSize = "0.7rem";
+          more.style.color = "var(--muted)";
+          more.textContent = `+${dayItems.length - 3}건 더보기`;
+          box.appendChild(more);
+        }
+
+        grid.appendChild(box);
+      }
+    }
+
+    function renderDayList() {
+      const listEl = document.getElementById("dayReservationList");
+      document.getElementById("selectedDateTitle").textContent = `📅 ${selectedDateStr} 예약 현황`;
+
+      const items = reservations.filter(r => r.date === selectedDateStr);
+      const validCount = items.filter(r => r.status !== "취소").length;
+      document.getElementById("selectedCount").textContent = `유효 예약 ${validCount}건`;
+
+      if (items.length === 0) {
+        listEl.innerHTML = `<div class="empty-msg">선택한 날짜에 등록된 예약이 없습니다.<br/>아래 폼에서 바로 신청할 수 있습니다.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = "";
+      items.forEach(item => {
+        const cls = statusClass(item.status);
+        const card = document.createElement("div");
+        card.className = "res-card";
+        card.innerHTML = `
+          <div class="res-main">
+            <div>
+              <strong>${item.member}</strong>
+              <span class="badge ${cls}">${item.status || "예약완료"}</span>
+            </div>
+            <div class="res-meta">📍 ${item.location}${item.target ? ` · 🐟 ${item.target}` : ""}</div>
+          </div>
+          <div class="admin-btns">
+            <button class="btn-sm btn-edit" onclick="startEdit('${item.id}')">수정</button>
+            <button class="btn-sm btn-del" onclick="deleteItem('${item.id}')">삭제</button>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    function shiftMonth(delta) {
+      viewDate.setMonth(viewDate.getMonth() + delta);
+      renderCalendar();
+    }
+
+    function goToday() {
+      const now = new Date();
+      viewDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      selectedDateStr = toDateStr(now);
+      document.getElementById("fDate").value = selectedDateStr;
+      renderAll();
+    }
+
+    document.getElementById("fDate").value = selectedDateStr;
+    renderAll();
+    loadData();
+    setInterval(loadData, 30000);
+  </script>
+</body>
+</html>
