@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎣 낚시동호회 출조 및 예약 현황</title>
+    <style>
+        :root {
+            --primary: #0284c7;
+            --primary-dark: #0369a1;
+            --bg: #f0f9ff;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --border: #cbd5e1;
+            --accent: #0ea5e9;
+            --danger: #ef4444;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        body { background-color: var(--bg); color: var(--text); padding: 20px; line-height: 1.5; }
+        .container { max-width: 1200px; margin: 0 auto; }
+
+        header {
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;
+            background: var(--primary); color: white; padding: 20px 25px; border-radius: 12px; margin-bottom: 20px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        header h1 { font-size: 1.5rem; display: flex; align-items: center; gap: 10px; }
+        .header-actions { display: flex; gap: 10px; }
+
+        button {
+            background: var(--primary); color: white; border: none; padding: 8px 14px; border-radius: 6px;
+            cursor: pointer; font-weight: 600; font-size: 0.9rem; transition: background 0.2s;
+        }
+        button:hover { background: var(--primary-dark); }
+        button.secondary { background: white; color: var(--primary); border: 1px solid white; }
+        button.secondary:hover { background: #e0f2fe; }
+        button.danger { background: var(--danger); padding: 4px 8px; font-size: 0.8rem; }
+        button.danger:hover { background: #dc2626; }
+
+        .dashboard { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+        @media (max-width: 900px) { .dashboard { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--card-bg); border-radius: 12px; padding: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05); border: 1px solid var(--border);
+        }
+
+        /* 달력 스타일 */
+        .calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .calendar-header h2 { font-size: 1.25rem; color: var(--primary-dark); }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+        .day-name { text-align: center; font-weight: bold; padding: 8px 0; font-size: 0.85rem; color: #64748b; }
+        .day-name:first-child { color: #ef4444; }
+        .day-name:last-child { color: #3b82f6; }
+
+        .calendar-cell {
+            min-height: 95px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px;
+            background: #fff; display: flex; flex-direction: column; gap: 4px; cursor: pointer; transition: 0.15s;
+        }
+        .calendar-cell:hover { border-color: var(--primary); background: #f8fafc; }
+        .calendar-cell.empty { background: #f8fafc; cursor: default; border-color: transparent; }
+        .calendar-cell.today { border: 2px solid var(--primary); background: #f0f9ff; }
+        .date-num { font-size: 0.85rem; font-weight: 700; color: #334155; }
+        .calendar-cell:nth-child(7n+1) .date-num { color: #ef4444; }
+        .calendar-cell:nth-child(7n) .date-num { color: #3b82f6; }
+
+        .event-badge {
+            background: #e0f2fe; color: #0369a1; font-size: 0.75rem; padding: 2px 6px;
+            border-radius: 4px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            border-left: 3px solid var(--primary);
+        }
+
+        /* 우측 패널 (예약 폼 & 회원별 현황) */
+        .side-panel { display: flex; flex-direction: column; gap: 20px; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: #475569; }
+        .form-group input, .form-group select {
+            width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.9rem;
+        }
+
+        .filter-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+        .reservation-list { max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .res-item {
+            border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; background: #f8fafc;
+            display: flex; justify-content: space-between; align-items: flex-start;
+        }
+        .res-info h4 { font-size: 0.95rem; color: var(--primary-dark); margin-bottom: 3px; }
+        .res-info p { font-size: 0.82rem; color: #475569; }
+        .member-tag {
+            display: inline-block; background: var(--primary); color: white; font-size: 0.75rem;
+            padding: 1px 6px; border-radius: 4px; margin-right: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>🎣 낚시동호회 출조 및 예약 현황판</h1>
+        <div class="header-actions">
+            <button class="secondary" onclick="exportData()">💾 데이터(JSON) 내보내기</button>
+            <label class="secondary" style="padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.9rem; background: white; color: var(--primary);">
+                📂 데이터 불러오기
+                <input type="file" id="importFile" accept=".json" style="display: none;" onchange="importData(event)">
+            </label>
+        </div>
+    </header>
+
+    <div class="dashboard">
+        <!-- 좌측: 달력 -->
+        <div class="card">
+            <div class="calendar-header">
+                <button onclick="changeMonth(-1)">◀ 이전 달</button>
+                <h2 id="currentMonthYear">2026년 12월</h2>
+                <button onclick="changeMonth(1)">다음 달 ▶</button>
+            </div>
+            <div class="calendar-grid">
+                <div class="day-name">일</div>
+                <div class="day-name">월</div>
+                <div class="day-name">화</div>
+                <div class="day-name">수</div>
+                <div class="day-name">목</div>
+                <div class="day-name">금</div>
+                <div class="day-name">토</div>
+            </div>
+            <div class="calendar-grid" id="calendarDays" style="margin-top: 5px;"></div>
+        </div>
+
+        <!-- 우측: 예약 추가 및 회원별 리스트 -->
+        <div class="side-panel">
+            <!-- 예약 등록 폼 -->
+            <div class="card">
+                <h3 style="margin-bottom: 12px; color: var(--primary-dark);">➕ 새 출조/예약 등록</h3>
+                <form id="resForm" onsubmit="addReservation(event)">
+                    <div class="form-group">
+                        <label>출조 날짜</label>
+                        <input type="date" id="resDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label>회원 이름 (닉네임)</label>
+                        <input type="text" id="resMember" placeholder="예: 김조사 (외 1명)" required>
+                    </div>
+                    <div class="form-group">
+                        <label>출조지 / 선박명</label>
+                        <input type="text" id="resLocation" placeholder="예: 오천항 무지개호" required>
+                    </div>
+                    <div class="form-group">
+                        <label>대상어종 / 비고</label>
+                        <input type="text" id="resTarget" placeholder="예: 주꾸미, 갑오징어 (입금완료)">
+                    </div>
+                    <button type="submit" style="width: 100%; padding: 10px;">예약 추가하기</button>
+                </form>
+            </div>
+
+            <!-- 회원별 예약 현황 -->
+            <div class="card">
+                <h3 style="margin-bottom: 10px; color: var(--primary-dark);">📋 회원별 예약 현황</h3>
+                <div class="filter-bar">
+                    <input type="text" id="searchInput" placeholder="회원명 또는 출조지 검색..." onkeyup="renderList()" style="width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;">
+                </div>
+                <div class="reservation-list" id="reservationList"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 초기 샘플 데이터 (깃허브에 data.json이 없을 경우 기본 표시됨)
+    let reservations = JSON.parse(localStorage.getItem('fishing_club_data')) || [
+        { id: 1, date: '2026-12-19', member: '박회장', location: '여수 국동항 블루호', target: '감성돔 갯바위' },
+        { id: 2, date: '2026-12-19', member: '이총무', location: '여수 국동항 블루호', target: '감성돔 (동행)' },
+        { id: 3, date: '2026-12-26', member: '최프로', location: '통영 산양읍 좌대', target: '참돔, 부시리' }
+    ];
+
+    let currentDate = new Date();
+
+    // 초기화: 깃허브 저장소에 data.json 파일이 있으면 자동으로 읽어옴
+    async function init() {
+        try {
+            const response = await fetch('./data.json?t=' + new Date().getTime());
+            if (response.ok) {
+                const jsonData = await response.json();
+                reservations = jsonData;
+                saveToLocal();
+            }
+        } catch (e) {
+            // data.json이 없으면 로컬 스토리지 또는 기본 샘플 사용
+        }
+        document.getElementById('resDate').valueAsDate = new Date();
+        renderAll();
+    }
+
+    function saveToLocal() {
+        localStorage.setItem('fishing_club_data', JSON.stringify(reservations));
+    }
+
+    function renderAll() {
+        renderCalendar();
+        renderList();
+    }
+
+    // 달력 렌더링
+    function renderCalendar() {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        document.getElementById('currentMonthYear').innerText = `${year}년 ${month + 1}월`;
+
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const calendarDays = document.getElementById('calendarDays');
+        calendarDays.innerHTML = '';
+
+        const todayStr = new Date().toISOString().split('T')[0];
+
+        // 빈 칸 채우기
+        for (let i = 0; i < firstDay; i++) {
+            const emptyCell = document.createElement('div');
+            emptyCell.className = 'calendar-cell empty';
+            calendarDays.appendChild(emptyCell);
+        }
+
+        // 날짜 채우기
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            const cell = document.createElement('div');
+            cell.className = 'calendar-cell' + (dateStr === todayStr ? ' today' : '');
+            cell.onclick = () => { document.getElementById('resDate').value = dateStr; };
+
+            const dateNum = document.createElement('div');
+            dateNum.className = 'date-num';
+            dateNum.innerText = day;
+            cell.appendChild(dateNum);
+
+            // 해당 날짜의 예약 표시
+            const dayEvents = reservations.filter(r => r.date === dateStr);
+            dayEvents.forEach(ev => {
+                const badge = document.createElement('div');
+                badge.className = 'event-badge';
+                badge.title = `${ev.member} - ${ev.location} (${ev.target})`;
+                badge.innerText = `[${ev.member}] ${ev.location}`;
+                cell.appendChild(badge);
+            });
+
+            calendarDays.appendChild(cell);
+        }
+    }
+
+    // 우측 회원별 예약 리스트 렌더링
+    function renderList() {
+        const listEl = document.getElementById('reservationList');
+        const keyword = document.getElementById('searchInput').value.toLowerCase();
+        listEl.innerHTML = '';
+
+        // 날짜순 정렬
+        const sorted = [...reservations].sort((a, b) => a.date.localeCompare(b.date));
+        const filtered = sorted.filter(r => 
+            r.member.toLowerCase().includes(keyword) || 
+            r.location.toLowerCase().includes(keyword) ||
+            r.target.toLowerCase().includes(keyword)
+        );
+
+        if (filtered.length === 0) {
+            listEl.innerHTML = '<p style="text-align:center; color:#94a3b8; padding:20px;">예약 내역이 없습니다.</p>';
+            return;
+        }
+
+        filtered.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'res-item';
+            div.innerHTML = `
+                <div class="res-info">
+                    <h4><span class="member-tag">${item.member}</span> ${item.location}</h4>
+                    <p>📅 <strong>${item.date}</strong> | 🐟 ${item.target || '어종 미지정'}</p>
+                </div>
+                <button class="danger" onclick="deleteReservation(${item.id})">삭제</button>
+            `;
+            listEl.appendChild(div);
+        });
+    }
+
+    // 예약 추가
+    function addReservation(e) {
+        e.preventDefault();
+        const newRes = {
+            id: Date.now(),
+            date: document.getElementById('resDate').value,
+            member: document.getElementById('resMember').value.trim(),
+            location: document.getElementById('resLocation').value.trim(),
+            target: document.getElementById('resTarget').value.trim()
+        };
+        reservations.push(newRes);
+        saveToLocal();
+        renderAll();
+        e.target.reset();
+        document.getElementById('resDate').value = newRes.date;
+    }
+
+    // 예약 삭제
+    function deleteReservation(id) {
+        if (!confirm('이 예약 내역을 삭제하시겠습니까?')) return;
+        reservations = reservations.filter(r => r.id !== id);
+        saveToLocal();
+        renderAll();
+    }
+
+    function changeMonth(delta) {
+        currentDate.setMonth(currentDate.getMonth() + delta);
+        renderCalendar();
+    }
+
+    // JSON 파일로 내보내기 (깃허브 업로드용)
+    function exportData() {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(reservations, null, 2));
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.setAttribute("href", dataStr);
+        downloadAnchor.setAttribute("download", "data.json");
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+        alert("data.json 파일이 다운로드되었습니다.\n이 파일을 GitHub 저장소에 업로드하면 모든 회원에게 반영됩니다.");
+    }
+
+    // JSON 파일 불러오기
+    function importData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                reservations = JSON.parse(e.target.result);
+                saveToLocal();
+                renderAll();
+                alert("데이터를 성공적으로 불러왔습니다.");
+            } catch (err) {
+                alert("올바른 JSON 파일이 아닙니다.");
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    init();
+</script>
+
+</body>
+</html>
